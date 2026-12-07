@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GRIEF // TURING WAVE SIMULATOR — Geometry Dash</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Canvas global de fondo: cubos wireframe, rayos BPM y pulso infernal GRIEF -->
+  <canvas id="bgFxCanvas" class="bg-fx-canvas" aria-hidden="true"></canvas>
+
+  <!-- Encabezado delgado superior estilo Geometry Dash — GRIEF -->
+  <header class="top-header">
+    <div class="header-inner">
+      <div class="brand-block">
+        <div class="gd-demon-tag" title="Nivel Extremo GRIEF">EXTREME</div>
+        <div class="brand-titles">
+          <div class="title-row">
+            <h1 class="main-title">GRIEF <span class="title-slash">//</span> TURING WAVE SIMULATOR</h1>
+          </div>
+          <div class="formal-tuple mono" id="formalTupleDisplay" title="Definición formal actual de la Máquina de Turing">
+            M = (Q, Σ, Γ, δ, q₀, B, F)
+          </div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="audio-eq" id="audioEq" aria-hidden="true" title="Música en bucle activa">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <button type="button" class="gd-btn gd-btn-dark sm" id="btnToggleAudio" aria-pressed="true" title="Activar o silenciar música en bucle y sonidos">
+          🔊 Audio: ON
+        </button>
+        <div class="status-pill status-ready" id="machineStatusPill" role="status" aria-live="polite">
+          <span class="status-square" aria-hidden="true"></span>
+          <span id="machineStatusText">ESTADO: LISTA</span>
+        </div>
+        <button type="button" class="gd-btn gd-btn-white sm" id="btnRestoreDefault" title="Restaurar configuración predeterminada para L = {0ⁿ1ⁿ | n ≥ 1}">
+          Restaurar Máquina 0ⁿ1ⁿ
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-shell" id="appShell">
+    <!-- BLOQUE PRINCIPAL: CINTA INFINITA + ESCENARIO CANVAS GRIEF + CONTROLES -->
+    <section class="gd-panel panel-hero" aria-label="Simulador de Cinta y Escenario Wave GRIEF">
+      <!-- Entrada de cadena y Presets oficiales -->
+      <div class="input-preset-bar">
+        <form id="loadStringForm" class="string-loader" novalidate>
+          <label for="inputStringField" class="sr-only">Cadena de entrada</label>
+          <div class="input-with-prefix">
+            <span class="input-prefix mono">ω =</span>
+            <input
+              type="text"
+              id="inputStringField"
+              class="gd-input mono"
+              value="0011"
+              placeholder="Cadena (ej. 0011) o vacío para ε"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </div>
+          <button type="submit" class="gd-btn gd-btn-red sm" id="btnLoadString">Cargar Cadena</button>
+        </form>
+
+        <div class="presets-container">
+          <div class="preset-group">
+            <span class="preset-label accept">ACEPTADAS:</span>
+            <div class="preset-chips">
+              <button type="button" class="gd-chip chip-accept" data-preset="01">01</button>
+              <button type="button" class="gd-chip chip-accept" data-preset="0011">0011</button>
+              <button type="button" class="gd-chip chip-accept" data-preset="000111">000111</button>
+              <button type="button" class="gd-chip chip-accept" data-preset="00001111">00001111</button>
+            </div>
+          </div>
+          <div class="preset-group">
+            <span class="preset-label reject">RECHAZADAS:</span>
+            <div class="preset-chips">
+              <button type="button" class="gd-chip chip-reject" data-preset="001">001</button>
+              <button type="button" class="gd-chip chip-reject" data-preset="011">011</button>
+              <button type="button" class="gd-chip chip-reject" data-preset="0101">0101</button>
+              <button type="button" class="gd-chip chip-reject" data-preset="00011">00011</button>
+              <button type="button" class="gd-chip chip-reject" data-preset="111000">111000</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Alerta de validación -->
+      <div id="validationAlert" class="inline-alert hidden" role="alert"></div>
+
+      <!-- 1. CINTA INFINITA DE BLOQUES GEOMETRY DASH (56px x 56px) -->
+      <div class="tape-stage" id="tapeStage">
+        <div class="tape-load-scan" id="tapeLoadScan" aria-hidden="true"></div>
+        <div class="tape-spark-layer" id="tapeSparkLayer" aria-hidden="true"></div>
+        <div class="tape-edge left mono" aria-hidden="true">··· ∞</div>
+        <div class="tape-edge right mono" aria-hidden="true">∞ ···</div>
+
+        <!-- Cabezal lector/escritor -->
+        <div class="head-assembly" id="headAssembly" aria-label="Cabezal lector y escritor">
+          <div class="head-badge">
+            <span class="head-chevron" aria-hidden="true">▼</span>
+            <span class="head-state-text mono" id="headStateBadge">q0</span>
+          </div>
+          <div class="head-frame" aria-hidden="true"></div>
+        </div>
+
+        <div class="tape-viewport" id="tapeViewport">
+          <div class="tape-track" id="tapeTrack" role="list" aria-label="Cinta de la Máquina de Turing"></div>
+        </div>
+      </div>
+
+      <!-- 2. ESCENARIO INTERACTIVO <canvas>: MODO WAVE GRIEF + CUBOS/NAVES EXPLOTABLES -->
+      <div class="canvas-wrapper" id="canvasWrapper">
+        <div class="gd-hud-bar">
+          <div class="hud-left">
+            <span class="hud-tag">WAVE // GRIEF</span>
+            <span class="hud-hint">En espera: mantén <strong>Clic</strong> o <strong>Espacio</strong> para volar · <strong>Clic en cubos/naves</strong> para explotarlos</span>
+          </div>
+          <div class="hud-progress-wrap">
+            <div class="gd-progress-track">
+              <div class="gd-progress-fill" id="gdProgressFill" style="width: 0%;"></div>
+            </div>
+            <span class="hud-percent mono" id="gdProgressText">0%</span>
+          </div>
+          <div class="hud-kills mono" title="Cubos y naves explotados al hacer clic">
+            KILLS: <strong id="bgKillsCount">0</strong>
+          </div>
+        </div>
+
+        <canvas id="griefCanvas" class="grief-canvas" aria-label="Escenario interactivo Geometry Dash GRIEF Modo Wave"></canvas>
+      </div>
+
+      <!-- 3. CONTROLES ESTILO GEOMETRY DASH + SLIDER DE VELOCIDAD -->
+      <div class="controls-bar">
+        <div class="exec-buttons">
+          <button type="button" class="gd-btn gd-btn-green" id="btnPlay">
+            <svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <polygon points="6,4 20,12 6,20" />
+            </svg>
+            <span>Play / Liberar</span>
+          </button>
+
+          <button type="button" class="gd-btn gd-btn-amber" id="btnPause" disabled>
+            <svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="6" y="4" width="4" height="16" />
+              <rect x="14" y="4" width="4" height="16" />
+            </svg>
+            <span>Pausa</span>
+          </button>
+
+          <button type="button" class="gd-btn gd-btn-white" id="btnStep">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+              <polygon points="5,4 15,12 5,20" fill="currentColor" />
+              <line x1="19" y1="5" x2="19" y2="19" />
+            </svg>
+            <span>Paso a Paso</span>
+          </button>
+
+          <button type="button" class="gd-btn gd-btn-red" id="btnReset">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 1 2.64 6.36" />
+              <polyline points="3 7 3 12 8 12" />
+            </svg>
+            <span>Reiniciar</span>
+          </button>
+        </div>
+
+        <div class="speed-control">
+          <label for="speedSlider" class="speed-label mono">
+            VELOCIDAD MT &amp; WAVE:
+            <strong id="speedValueDisplay">400 ms</strong>
+          </label>
+          <div class="slider-wrap">
+            <span class="slider-bound mono">Rápido</span>
+            <input type="range" id="speedSlider" min="100" max="1500" step="50" value="400" />
+            <span class="slider-bound mono">Lento</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. TELEMETRÍA EN VIVO -->
+      <div class="telemetry-grid" aria-label="Telemetría en vivo">
+        <article class="telemetry-card">
+          <span class="telemetry-label">ESTADO ACTUAL (q)</span>
+          <div class="telemetry-row">
+            <span class="telemetry-val mono" id="telCurrentState">q0</span>
+            <span class="tel-badge badge-white" id="telStateRole">INICIAL</span>
+          </div>
+        </article>
+
+        <article class="telemetry-card">
+          <span class="telemetry-label">LECTURA → ESCRITURA</span>
+          <div class="telemetry-row">
+            <span class="telemetry-val mono" id="telReadWrite">0 → —</span>
+            <span class="tel-badge badge-muted" id="telWriteStatus">EN ESPERA</span>
+          </div>
+        </article>
+
+        <article class="telemetry-card">
+          <span class="telemetry-label">DIRECCIÓN (D)</span>
+          <div class="telemetry-row">
+            <span class="telemetry-val" id="telMovement">Sin desplazamiento</span>
+            <span class="tel-badge badge-white mono" id="telHeadPos">ÍNDICE: 0</span>
+          </div>
+        </article>
+
+        <article class="telemetry-card">
+          <span class="telemetry-label">PASOS EJECUTADOS</span>
+          <div class="telemetry-row">
+            <span class="telemetry-val mono" id="telStepCount">0</span>
+            <span class="tel-badge badge-muted mono" id="telLastRule">δ: —</span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- CUADRÍCULA INFERIOR: DEFINICIÓN FORMAL + REGLAS δ | HISTORIAL -->
+    <div class="dashboard-grid">
+      <div class="col-main">
+        <!-- Definición Formal Editable -->
+        <section class="gd-panel" aria-labelledby="configTitle">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">M = (Q,Σ,Γ,δ,q₀,B,F)</span>
+              <h2 id="configTitle">DEFINICIÓN FORMAL EDITABLE</h2>
+            </div>
+            <button type="button" class="mini-btn" id="btnToggleConfig" aria-expanded="true">Contraer</button>
+          </div>
+
+          <div class="config-body" id="configBody">
+            <!-- Estados Q -->
+            <div class="config-block">
+              <div class="config-head">
+                <label class="field-label">ESTADOS (Q)</label>
+                <span class="field-hint">Usa ✎ para renombrar o × para eliminar</span>
+              </div>
+              <div class="state-chips" id="statesList"></div>
+              <form id="addStateForm" class="mini-form">
+                <input type="text" id="newStateInput" class="gd-input mono sm" placeholder="Nuevo estado (ej. q4)" maxlength="20" autocomplete="off" />
+                <button type="submit" class="gd-btn gd-btn-white sm">+ Agregar Estado</button>
+              </form>
+            </div>
+
+            <!-- Alfabetos Σ, Γ y Blanco B -->
+            <div class="config-grid-3">
+              <div class="config-block">
+                <label for="inputAlphabetField" class="field-label">ALFABETO ENTRADA (Σ)</label>
+                <input type="text" id="inputAlphabetField" class="gd-input mono sm" value="0, 1" autocomplete="off" />
+                <span class="field-hint">Separados por coma</span>
+              </div>
+              <div class="config-block">
+                <label for="tapeAlphabetField" class="field-label">ALFABETO CINTA (Γ)</label>
+                <input type="text" id="tapeAlphabetField" class="gd-input mono sm" value="0, 1, X, Y, B" autocomplete="off" />
+                <span class="field-hint">Incluye Σ, auxiliares y B</span>
+              </div>
+              <div class="config-block">
+                <label for="blankSymbolField" class="field-label">BLANCO (B)</label>
+                <div class="mini-form">
+                  <input type="text" id="blankSymbolField" class="gd-input mono sm blank-input" value="B" maxlength="2" autocomplete="off" />
+                  <button type="button" class="gd-btn gd-btn-red sm" id="btnApplyAlphabets">Aplicar</button>
+                </div>
+                <span class="field-hint">Ej. B o _</span>
+              </div>
+            </div>
+
+            <!-- Estados especiales q0, F y Rechazo -->
+            <div class="config-grid-3 special-row">
+              <div class="config-block">
+                <label for="initialStateSelect" class="field-label">ESTADO INICIAL (q₀)</label>
+                <select id="initialStateSelect" class="gd-select mono sm"></select>
+              </div>
+              <div class="config-block">
+                <span class="field-label">ACEPTACIÓN (F)</span>
+                <div class="toggle-pills" id="acceptStatesPills"></div>
+              </div>
+              <div class="config-block">
+                <span class="field-label">RECHAZO</span>
+                <div class="toggle-pills" id="rejectStatesPills"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tabla de Reglas de Transición δ -->
+        <section class="gd-panel" aria-labelledby="deltaTitle">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">FUNCIÓN δ</span>
+              <h2 id="deltaTitle">REGLAS DE TRANSICIÓN</h2>
+            </div>
+            <span class="meta-pill mono" id="rulesCountBadge">0 REGLAS</span>
+          </div>
+
+          <form id="transitionForm" class="transition-editor">
+            <input type="hidden" id="editingRuleIndex" value="-1" />
+            <div class="rule-grid">
+              <div class="rule-field">
+                <label for="ruleFromState">Estado (q)</label>
+                <select id="ruleFromState" class="gd-select mono sm"></select>
+              </div>
+              <div class="rule-field">
+                <label for="ruleReadSymbol">Leído</label>
+                <select id="ruleReadSymbol" class="gd-select mono sm"></select>
+              </div>
+              <div class="rule-arrow" aria-hidden="true">→</div>
+              <div class="rule-field">
+                <label for="ruleToState">Nuevo (q')</label>
+                <select id="ruleToState" class="gd-select mono sm"></select>
+              </div>
+              <div class="rule-field">
+                <label for="ruleWriteSymbol">Escribir</label>
+                <select id="ruleWriteSymbol" class="gd-select mono sm"></select>
+              </div>
+              <div class="rule-field">
+                <label for="ruleDirection">Dir</label>
+                <select id="ruleDirection" class="gd-select mono sm">
+                  <option value="R">R (Der)</option>
+                  <option value="L">L (Izq)</option>
+                  <option value="S">S (Neutro)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="rule-actions-bar">
+              <button type="submit" class="gd-btn gd-btn-green sm" id="btnSaveRule">+ Agregar Regla</button>
+              <button type="button" class="gd-btn gd-btn-white sm hidden" id="btnCancelEditRule">Cancelar</button>
+              <span class="field-hint mono" id="ruleEditorHint">δ(q, a) → (q', b, L/R/S)</span>
+            </div>
+          </form>
+
+          <div class="table-scroll" id="transitionsTableWrapper">
+            <table class="rules-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>δ(q, a)</th>
+                  <th>Nuevo</th>
+                  <th>Escribir</th>
+                  <th>Dir</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="transitionsTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Bitácora de Ejecución -->
+      <aside class="col-side">
+        <section class="gd-panel panel-history" aria-labelledby="historyTitle">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">LOG</span>
+              <h2 id="historyTitle">HISTORIAL DE EJECUCIÓN</h2>
+            </div>
+            <div class="history-btns">
+              <button type="button" class="mini-btn" id="btnCopyLog" title="Copiar bitácora">Copiar</button>
+              <button type="button" class="mini-btn danger" id="btnClearLog" title="Limpiar bitácora">Limpiar</button>
+            </div>
+          </div>
+
+          <div class="history-meta mono">
+            <span>PASOS REGISTRADOS: <strong id="logCountDisplay">0</strong></span>
+            <span class="feedback-msg" id="logActionFeedback"></span>
+          </div>
+
+          <div class="history-list" id="historyList" role="log" aria-live="polite">
+            <div class="history-empty">
+              <p>Sin transiciones ejecutadas todavía.</p>
+              <span>Presiona <strong>Play / Liberar</strong> o <strong>Paso a Paso</strong> para iniciar el nivel GRIEF.</span>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <!-- Modal para renombrar estado -->
+  <div class="modal-backdrop hidden" id="renameModal" role="dialog" aria-modal="true" aria-labelledby="renameModalTitle">
+    <div class="gd-modal">
+      <div class="modal-header">
+        <span class="panel-tag">EDITAR ESTADO</span>
+        <h3 id="renameModalTitle">RENOMBRAR ESTADO</h3>
+      </div>
+      <form id="renameStateForm" class="modal-body">
+        <p class="modal-desc">El nuevo nombre se actualizará automáticamente en Q, estados especiales y reglas δ.</p>
+        <input type="hidden" id="renameOldState" />
+        <label for="renameNewState" class="field-label">NUEVO NOMBRE</label>
+        <input type="text" id="renameNewState" class="gd-input mono" maxlength="20" autocomplete="off" required />
+        <div id="renameError" class="inline-alert error hidden"></div>
+        <div class="modal-actions">
+          <button type="button" class="gd-btn gd-btn-white sm" id="btnCancelRename">Cancelar</button>
+          <button type="submit" class="gd-btn gd-btn-green sm">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Banner estilo Geometry Dash: LEVEL COMPLETE! / CRASH! -->
+  <div class="gd-banner-overlay hidden" id="resolutionOverlay" role="dialog" aria-modal="true" aria-labelledby="resolutionTitle">
+    <div class="gd-banner-card" id="resolutionCard">
+      <div class="gd-banner-kicker mono" id="resolutionKicker">GRIEF // RESULTADO</div>
+      <h2 class="gd-banner-title" id="resolutionTitle">LEVEL COMPLETE!</h2>
+      <div class="gd-banner-stars hidden" id="resolutionStars" aria-hidden="true">★ ★ ★</div>
+      <div class="gd-banner-sub" id="resolutionSubtitle">100% — CADENA ACEPTADA</div>
+      <p class="gd-banner-detail" id="resolutionDetail"></p>
+      <div class="gd-banner-stats mono" id="resolutionStats"></div>
+      <div class="gd-banner-actions">
+        <button type="button" class="gd-btn gd-btn-white" id="btnCloseResolution">Ver Cinta</button>
+        <button type="button" class="gd-btn gd-btn-green" id="btnResetFromBanner">Reintentar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
